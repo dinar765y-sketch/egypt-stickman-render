@@ -1,0 +1,25 @@
+name: Terbitkan MP4 Egypt
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: 07_egypt_full_hd
+          run-id: 49069709235
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cek file
+        run: ls -lh
+      - name: Buat release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v1 07_egypt_full_hd.mp4 --repo dinar765y-sketch/egypt-stickman-render --title "07_egypt Pasir Basah Full HD" --notes "Hasil render GitHub Actions run 49069709235. 1080x1920, 30 fps, belum ada suara."
