@@ -1,0 +1,94 @@
+name: Render 07_egypt Full HD
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+env:
+  KIT_URL: https://muse.ai/files/1597438510108877/1181682037565972/55jymmvmtits00c0fz4gwn36/egypt_kit_v1.zip
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unduh dan ekstrak kit
+        run: |
+          curl -L "$KIT_URL" -o kit.zip
+          unzip -q kit.zip
+          ls animated-shorts-kit/code
+      - name: Install
+        working-directory: animated-shorts-kit/code
+        run: npm ci || npm install
+      - name: Gates
+        working-directory: animated-shorts-kit/code
+        env:
+          VIDEO: 07_egypt
+          REMOTION_LOOK: full
+        run: npx tsx --tsconfig src/videos/07_egypt/tsconfig.json src/engine/check/gates.ts
+
+  render-chunk:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unduh dan ekstrak kit
+        run: |
+          curl -L "$KIT_URL" -o kit.zip
+          unzip -q kit.zip
+      - name: Install
+        working-directory: animated-shorts-kit/code
+        run: npm ci || npm install
+      - name: Render chunk ${{ matrix.chunk }} of 16
+        working-directory: animated-shorts-kit/code
+        env:
+          VIDEO: 07_egypt
+          REMOTION_LOOK: full
+        run: |
+          START=$(( ${{ matrix.chunk }} * 123 ))
+          END=$(( START + 122 ))
+          if [ "$END" -gt 1955 ]; then END=1955; fi
+          mkdir -p out
+          printf -v NAME "chunk-%02d.mp4" "${{ matrix.chunk }}"
+          echo "Rendering frames $START-$END -> out/$NAME"
+          npx remotion render src/index.ts Video "out/$NAME" --codec=h264 --concurrency=2 --timeout=300000 --frames="$START-$END" --gl=angle --disable-shared-memory-capture --chromium-flags='{"no-sandbox":true,"disable-dev-shm-usage":true,"enable-unsafe-swiftshader":true,"use-angle":"swiftshader"}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: animated-shorts-kit/code/out/chunk-*.mp4
+          retention-days: 3
+
+  merge:
+    needs: render-chunk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: chunks
+          merge-multiple: true
+      - name: Gabung chunk jadi satu MP4
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ls -lh chunks
+          for f in $(ls chunks/chunk-*.mp4 | sort); do echo "file '$PWD/$f'" >> list.txt; done
+          cat list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -c:v libx264 -pix_fmt yuv420p -r 30 -crf 18 07_egypt_full_hd.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration,size 07_egypt_full_hd.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 07_egypt_full_hd
+          path: 07_egypt_full_hd.mp4
+          retention-days: 14
